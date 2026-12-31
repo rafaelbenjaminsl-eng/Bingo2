@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bingo</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 16px; background: #1b1b3a; color: #fff; text-align: center; }
+  button { font-size: 18px; padding: 12px 20px; margin: 6px; border: 0; border-radius: 10px; background: #ffb703; color: #222; font-weight: bold; }
+  input { font-size: 18px; padding: 12px; border-radius: 10px; border: 0; width: 70%; }
+  .hidden { display: none; }
+  #last { font-size: 64px; font-weight: bold; margin: 10px; color: #ffb703; }
+  #history { font-size: 16px; word-wrap: break-word; }
+  table { margin: 12px auto; border-collapse: collapse; }
+  th { font-size: 24px; padding: 6px; color: #ffb703; }
+  td { width: 56px; height: 56px; font-size: 22px; border: 2px solid #fff; cursor: pointer; background: #2d2d5a; }
+  td.mark { background: #e63946; }
+  td.free { background: #2a9d8f; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Bingo da Festa</h1>
+
+<div id="start">
+  <input id="name" placeholder="Seu nome"><br>
+  <button onclick="joinGame()">Sou jogador</button><br>
+  <button onclick="beHost()">Sou o host</button>
+</div>
+
+<div id="hostbox" class="hidden">
+  <button onclick="socket.emit('draw')">Sortear número</button>
+  <button onclick="if(confirm('Começar nova rodada?')) socket.emit('reset')">Nova rodada</button>
+</div>
+
+<div id="game" class="hidden">
+  <div>Último número:</div>
+  <div id="last">--</div>
+  <div id="history"></div>
+  <div id="cardbox" class="hidden">
+    <table id="card"></table>
+    <button onclick="socket.emit('bingo')">BINGO!</button>
+  </div>
+  <div id="msg"></div>
+  <div id="plist" style="font-size:14px;margin-top:12px"></div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+let card = [];
+
+function show(id) { document.getElementById(id).classList.remove('hidden'); }
+function hide(id) { document.getElementById(id).classList.add('hidden'); }
+
+function joinGame() {
+  const name = document.getElementById('name').value.trim() || 'Jogador';
+  socket.emit('join', name);
+  hide('start'); show('game'); show('cardbox');
+}
+
+function beHost() {
+  socket.emit('host');
+  hide('start'); show('game'); show('hostbox');
+}
+
+function letterOf(n) { return 'BINGO'[Math.floor((n - 1) / 15)]; }
+
+function renderCard() {
+  const t = document.getElementById('card');
+  let html = '<tr>' + [...'BINGO'].map(l => '<th>' + l + '</th>').join('') + '</tr>';
+  for (let r = 0; r < 5; r++) {
+    html += '<tr>';
+    for (let c = 0; c < 5; c++) {
+      const n = card[c][r];
+      html += n === 0
+        ? '<td class="free mark">LIVRE</td>'
+        : '<td onclick="this.classList.toggle(\'mark\')">' + n + '</td>';
+    }
+    html += '</tr>';
+  }
+  t.innerHTML = html;
+}
+
+function renderDrawn(list) {
+  document.getElementById('history').textContent = 'Já saíram: ' + list.join(', ');
+  if (list.length) {
+    const n = list[list.length - 1];
+    document.getElementById('last').textContent = letterOf(n) + ' ' + n;
+  } else {
+    document.getElementById('last').textContent = '--';
+  }
+}
+
+socket.on('card', (c) => { card = c; renderCard(); });
+socket.on('state', (s) => renderDrawn(s.drawn));
+socket.on('drawn', (d) => {
+  renderDrawn(d.drawn);
+  if ('speechSynthesis' in window) {
+    const u = new SpeechSynthesisUtterance(d.l + ' ' + d.n);
+    u.lang = 'pt-BR';
+    speechSynthesis.speak(u);
+  }
+});
+socket.on('bingo-call', (name) => {
+  document.getElementById('msg').textContent = 'BINGO de ' + name + '!';
+});
+socket.on('players', (list) => {
+  document.getElementById('plist').textContent = 'Jogadores: ' + list.join(', ');
+});
+</script>
+</body>
+</html>
